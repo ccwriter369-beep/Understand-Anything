@@ -56,6 +56,7 @@ An open-source tool combining LLM intelligence + static analysis to produce inte
 ## Gotchas
 - **tree-sitter**: Uses `web-tree-sitter` (WASM) instead of native `tree-sitter` — native bindings fail on darwin/arm64 + Node 24
 - **Dashboard imports**: Dashboard must only import from core's browser-safe subpath exports (`./search`, `./types`, `./schema`), never the main entry point which pulls in Node.js modules
+- **`calls` edges are inferred, not derived**: `agents/file-analyzer.md` builds them by inference ("infer from imports + function names when confident", weight `0.8`) because tree-sitter reads syntax, not semantics. `imports` edges are exact; `calls` edges are the graph's weakest link. Measured against real language servers on EpAIch: 886/1045 confirmed, only 2 flat wrong — and the "wrong line" residuals turned out to be graph staleness, not bad edges. See `docs/lsp-edge-verification.md`.
 
 ## Scripts
 - `scripts/generate-large-graph.mjs` — Generates a fake knowledge graph for performance testing (e.g. large-graph layout). Writes to `.understand-anything/knowledge-graph.json`. Usage: `node scripts/generate-large-graph.mjs [nodeCount]` (default: 3000 nodes). Not part of the production pipeline.

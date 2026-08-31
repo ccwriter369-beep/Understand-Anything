@@ -40,7 +40,29 @@ EpAIch: 3402 nodes, 7364 edges, 1473 of type `calls`. Of those, **1045** are ver
 rescue — and note the check needs **no LLM at all**: `(file, line, symbol) -> definition ->
 compare` is deterministic. Routing it to a model would make a certain answer probabilistic.
 
-## The more useful side effect: staleness detection
+## Refreshing stale line numbers (`refresh.py`) — the bigger win
+
+`documentSymbol` gives the true `lineRange` for every function/class node, so staleness is
+fixable wholesale rather than case by case. On EpAIch: 1594 symbol nodes across 368 files,
+**9.4s, zero model calls** — 1202 already correct, **371 refreshed (23.3%)**, 8 left alone
+because the name appears twice in its file (a confident wrong fix is worse than a known-stale
+value).
+
+Re-running the edge check on the refreshed graph is the ground-truth test:
+
+| | before refresh | after |
+|---|---:|---:|
+| CONFIRMED | 886 (84.8%) | **1018 (97.4%)** |
+| SAME_FILE_OFF_LINE | 50 | **1** |
+| no_callsite_found | 98 | **18** |
+| WRONG_TARGET | 2 | 2 |
+
+So the residuals were stale coordinates, not bad edges — and `WRONG_TARGET` held at 2, meaning
+the line fix did not paper over the genuinely wrong ones. **Only 2 of 1045 `calls` edges in this
+graph are actually incorrect.** The pipeline's inference is better than the raw pass suggested;
+what it lacks is a way to keep coordinates current between full re-maps.
+
+## The original finding: staleness detection
 
 `SAME_FILE_OFF_LINE` is mostly **stale coordinates, not wrong edges**. Verified example: the
 graph places `canonicalizeIntentDeclaration` at `canonical.ts:[296,305]`; it actually sits at

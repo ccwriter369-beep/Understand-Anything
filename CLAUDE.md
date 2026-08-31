@@ -30,6 +30,12 @@ An open-source tool combining LLM intelligence + static analysis to produce inte
 - `/understand` auto-triggers `/understand-dashboard` after completion
 - Intermediate files cleaned up after graph assembly
 
+## Cost & Large Monorepos
+- **Phase 2 (file-analyzer batches) is ~80% of total token cost.** Each Claude file-analyzer subagent runs ~100–160k tokens per batch. On a large monorepo (~2000 files → dozens of batches) a full Claude Phase 2 can exhaust an entire session/usage window mid-run.
+- **Use `--hybrid` for Phase 2 on anything large.** It routes file-analyzer batches to a local model via Ollama (`hybrid_runner.py analyze`, default `gemma4:26b-a4b`) at zero Claude token cost. Phases 1, 3, 4, 5 stay on Claude (cheap: one subagent each). Run hybrid batches **sequentially** to avoid GPU contention.
+- **Do not fan out 20+ Claude file-analyzer subagents at once** — the API server-side rate-limits ("Server is temporarily limiting requests") and most return without writing. Batch output paths are deterministic (`batch-<i>.json`), so retries/duplicates are harmless, but cap concurrency at ~5–6.
+- **Non-git project roots** (e.g. a parent folder aggregating several sub-repos; `meta.json` shows `gitCommitHash: "no-git"`) cannot use the `git diff`-based incremental path. To update such a graph, derive the changed-file set manually from each sub-repo's history (`git rev-list -1 --before=<graph timestamp> HEAD`..HEAD, paths prefixed with the sub-repo dir) and feed it to `compute-batches.mjs --changed-files=<list>`. `scan-result.json` can be rebuilt deterministically with `scan-project.mjs` + `extract-import-map.mjs` (no LLM scanner needed), merging the existing graph's name/description/frameworks back in.
+
 ## Key Commands
 - `pnpm install` — Install all dependencies
 - `pnpm --filter @understand-anything/core build` — Build the core package

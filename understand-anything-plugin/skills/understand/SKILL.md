@@ -1,6 +1,6 @@
 ---
 name: understand
-description: Analyze a codebase to produce an interactive knowledge graph for understanding architecture, components, and relationships
+description: "Analyze the current codebase and produce a knowledge-graph.json (in .understand-anything/) that powers an interactive architecture dashboard. Use to map or understand an unfamiliar/large codebase's structure before working in it."
 argument-hint: ["[path] [--full|--auto-update|--no-auto-update|--review|--language <lang>]"]
 ---
 

@@ -75,6 +75,22 @@ answers only at file granularity.
 `no_callsite_found` usually means an indirect call (alias, decorator, attribute chain, dynamic
 dispatch). Those edges are *unproven*, not false.
 
+## What the 2 genuinely-wrong edges turned out to be
+
+A **name collision** — the failure tree-sitter structurally cannot avoid. `run_two_runner.ts`
+defines a local `get` (HTTP helper, line 115). `buildMatrix` and `checkInvariants` both contain
+the token `get`, but every occurrence is `Map.prototype.get` on maps declared at lines 85-87.
+Neither ever calls the local `get`.
+
+The pipeline also emitted the **correct** edge (`record -> get`, the only bare call, line 154),
+so it over-generated rather than missed. After removing the two spurious edges: 7364 -> 7362
+edges, WRONG_TARGET 2 -> 0, CONFIRMED unchanged at 1018.
+
+**Both wrong edges in a 7364-edge graph came from one four-line pattern: a local function whose
+name is also a common built-in method** (`get`, `set`, `has`, `add`, `map`, `filter`, `push`).
+That is a cheap thing for the pipeline to guard: when a candidate `calls` target's name collides
+with a built-in method and the call site is preceded by `.`, drop the edge.
+
 ## Two traps if anyone reimplements this
 
 1. **TypeScript `textDocument/definition` returns the import alias, not the declaration.**

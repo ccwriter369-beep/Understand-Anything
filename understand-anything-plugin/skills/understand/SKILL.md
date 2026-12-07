@@ -16,7 +16,7 @@ Analyze the current codebase and produce a `knowledge-graph.json` file in `.unde
   - `--no-auto-update` — Disable automatic graph updates (writes `autoUpdate: false` to `.understand-anything/config.json`)
   - `--review` — Run full LLM graph-reviewer instead of inline deterministic validation
   - `--language <lang>` — Generate all textual content (summaries, descriptions, tags, titles, languageNotes, languageLesson) in the specified language. Accepts ISO 639-1 codes (`zh`, `ja`, `ko`, `en`, `es`, `fr`, `de`, etc.) or friendly names (`chinese`, `japanese`, `korean`, `english`, `spanish`, etc.). Locale variants supported: `zh-TW`, `zh-HK`, etc. Defaults to `en` (English). Stores preference in `.understand-anything/config.json` for consistency across incremental updates.
-  - `--hybrid` — Route extraction phases (project-scanner, file-analyzer batches) to a local Gemma model via Ollama instead of Claude subagents (~4-5× lower Claude API cost). Requires Ollama running with a compatible model (default: `gemma4:26b-a4b`). Configure via `OLLAMA_HOST`, `OLLAMA_MODEL`, `HYBRID_TIMEOUT` environment variables. Non-Gemma models (e.g. Qwen-based `ornith1.5:35b-a3b`) are sent through Ollama's chat endpoint with thinking off; override with `HYBRID_PROMPT_FORMAT` (`auto`|`gemma-raw`|`chat`) and set the context window with `HYBRID_NUM_CTX`. Architecture-analysis phases (architecture-analyzer, tour-builder, domain-analyzer) still run on Claude. See `hybrid_runner.py` in the skill directory for details.
+  - `--hybrid` — Route extraction phases (project-scanner, file-analyzer batches) to a local model via Ollama instead of Claude subagents (~4-5× lower Claude API cost). Requires Ollama running with a compatible model (default: `ornith1.5:35b-a3b`, needs Ollama ≥ 0.40; set `OLLAMA_MODEL=gemma4:26b-a4b` to use Gemma). Configure via `OLLAMA_HOST`, `OLLAMA_MODEL`, `HYBRID_TIMEOUT` environment variables. Non-Gemma models (e.g. Qwen-based `ornith1.5:35b-a3b`) are sent through Ollama's chat endpoint with thinking off; override with `HYBRID_PROMPT_FORMAT` (`auto`|`gemma-raw`|`chat`) and set the context window with `HYBRID_NUM_CTX`. Architecture-analysis phases (architecture-analyzer, tour-builder, domain-analyzer) still run on Claude. See `hybrid_runner.py` in the skill directory for details.
   - A directory path (e.g. `/path/to/repo` or `../other-project`) — Analyze the given directory instead of the current working directory
 
 ---
@@ -139,7 +139,7 @@ Determine whether to run a full analysis or incremental update.
     - If `--hybrid` is in `$ARGUMENTS`: set `HYBRID_MODE=true`
     - Verify Ollama is reachable: `curl -s --max-time 10 "${OLLAMA_HOST:-http://localhost:11434}/api/tags" > /dev/null 2>&1`
       - If the check fails: warn the user ("Ollama not reachable at ${OLLAMA_HOST:-http://localhost:11434}. Falling back to standard Claude subagents.") and set `HYBRID_MODE=false`
-    - If `HYBRID_MODE=true`, report to the user: "Hybrid mode enabled — extraction phases will use ${OLLAMA_MODEL:-gemma4:26b-a4b} via Ollama"
+    - If `HYBRID_MODE=true`, report to the user: "Hybrid mode enabled — extraction phases will use ${OLLAMA_MODEL:-ornith1.5:35b-a3b} via Ollama"
     - If `HYBRID_MODE=false` (default), proceed with standard subagent dispatch as normal.
     - Store `SKILL_DIR` as the directory containing this SKILL.md file (needed for `hybrid_runner.py` path in later phases).
 

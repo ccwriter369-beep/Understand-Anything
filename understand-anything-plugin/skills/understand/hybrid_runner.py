@@ -23,6 +23,9 @@ Environment variables:
   OLLAMA_HOST   — Ollama base URL (default: http://localhost:11434)
   OLLAMA_MODEL  — model name (default: gemma4:26b-a4b)
   HYBRID_TIMEOUT — request timeout in seconds (default: 600)
+  HYBRID_PROMPT_FORMAT — auto (default) | gemma-raw | chat. auto uses gemma-raw
+                   for gemma* models, chat (/api/chat, thinking off) otherwise
+  HYBRID_NUM_CTX — optional context window to request (num_ctx)
 """
 
 import argparse
@@ -75,28 +78,62 @@ VALID_EDGE_TYPES = set(EDGE_WEIGHTS.keys())
 # ─────────────────────────────────────────────────────────────────────────────
 # Ollama client
 # ─────────────────────────────────────────────────────────────────────────────
-def call_ollama(prompt: str, timeout: int = HYBRID_TIMEOUT) -> str:
+def resolve_prompt_format(model: str = OLLAMA_MODEL) -> str:
     """
-    Call Ollama generate endpoint using Gemma4 raw chat format.
-    Uses <start_of_turn> tokens for proper system/user/model turns.
-    Falls back gracefully on timeout or server error.
+    Pick how prompts are sent to Ollama.
+      gemma-raw — hand-built Gemma turn tokens on /api/generate with raw=True
+                  (the original, tuned path; unchanged for Gemma models)
+      chat      — /api/chat with the model's own template, thinking disabled.
+                  Needed for non-Gemma models (e.g. Qwen-based Ornith): Gemma's
+                  <start_of_turn> tokens mean nothing to them, and a thinking
+                  model can spend the whole num_predict budget before the JSON.
+    Override with HYBRID_PROMPT_FORMAT; default picks gemma-raw for gemma* models.
     """
-    url = f"{OLLAMA_HOST}/api/generate"
-    payload = {
-        "model": OLLAMA_MODEL,
-        "prompt": prompt,
-        "stream": False,
-        "raw": True,  # bypass Ollama template re-application — we handle it ourselves
-        "options": {
-            "temperature": 0.1,
-            "num_predict": 8192,
-        },
-    }
+    fmt = os.environ.get("HYBRID_PROMPT_FORMAT", "auto")
+    if fmt == "auto":
+        return "gemma-raw" if model.lower().startswith("gemma") else "chat"
+    if fmt not in ("gemma-raw", "chat"):
+        raise ValueError(f"HYBRID_PROMPT_FORMAT must be auto, gemma-raw or chat, not {fmt!r}")
+    return fmt
+
+
+def call_ollama(system: str, user: str, timeout: int = HYBRID_TIMEOUT) -> str:
+    """
+    Call Ollama with a system + user turn, in the format resolve_prompt_format picks.
+    Raises RuntimeError on timeout or server error; callers fall back.
+    """
+    options: dict[str, Any] = {"temperature": 0.1, "num_predict": 8192}
+    if os.environ.get("HYBRID_NUM_CTX"):
+        options["num_ctx"] = int(os.environ["HYBRID_NUM_CTX"])
+
+    if resolve_prompt_format() == "gemma-raw":
+        url = f"{OLLAMA_HOST}/api/generate"
+        payload = {
+            "model": OLLAMA_MODEL,
+            "prompt": build_gemma_prompt(system, user),
+            "stream": False,
+            "raw": True,  # bypass Ollama template re-application — we handle it ourselves
+            "options": options,
+        }
+    else:
+        url = f"{OLLAMA_HOST}/api/chat"
+        payload = {
+            "model": OLLAMA_MODEL,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "stream": False,
+            "think": False,  # keep the output budget for the JSON, not reasoning
+            "options": options,
+        }
     data = json.dumps(payload).encode()
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             result = json.loads(resp.read())
+        if "message" in result:
+            return result["message"].get("content", "")
         return result.get("response", "")
     except urllib.error.HTTPError as e:
         body = e.read().decode()[:500]
@@ -293,16 +330,13 @@ def run_scan(project_root: str) -> None:
     elif readme_head:
         # Use Gemma for synthesis only when necessary
         print("[hybrid:scan] Synthesizing description from README via Gemma...", file=sys.stderr)
-        prompt = build_gemma_prompt(
-            SCAN_SYSTEM,
-            SCAN_USER_TEMPLATE.format(
-                name=name,
-                raw_description="(none)",
-                readme_head=readme_head[:800],
-            ),
+        scan_user = SCAN_USER_TEMPLATE.format(
+            name=name,
+            raw_description="(none)",
+            readme_head=readme_head[:800],
         )
         try:
-            raw = call_ollama(prompt, timeout=120)
+            raw = call_ollama(SCAN_SYSTEM, scan_user, timeout=120)
             desc = raw.strip().split("\n")[0]  # first line only
         except RuntimeError as e:
             print(f"[hybrid:scan] Gemma call failed: {e}. Using README head.", file=sys.stderr)
@@ -488,12 +522,11 @@ def run_analyze(
         file_list=file_list,
     )
 
-    prompt = build_gemma_prompt(ANALYZE_SYSTEM, user_prompt)
 
     print(f"[hybrid:analyze:{batch_index}] Sending {len(batch_files)} files to Gemma ({OLLAMA_MODEL})...", file=sys.stderr)
     t0 = time.time()
     try:
-        raw = call_ollama(prompt, timeout=HYBRID_TIMEOUT)
+        raw = call_ollama(ANALYZE_SYSTEM, user_prompt, timeout=HYBRID_TIMEOUT)
     except RuntimeError as e:
         print(f"[hybrid:analyze:{batch_index}] Gemma call failed: {e}", file=sys.stderr)
         # Write an empty batch — pipeline continues, assemble-reviewer will note the gap

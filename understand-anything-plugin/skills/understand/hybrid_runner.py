@@ -329,7 +329,7 @@ def run_scan(project_root: str) -> None:
         desc = " ".join(sentences[:2])
     elif readme_head:
         # Use Gemma for synthesis only when necessary
-        print("[hybrid:scan] Synthesizing description from README via Gemma...", file=sys.stderr)
+        print("[hybrid:scan] Synthesizing description from README via local model...", file=sys.stderr)
         scan_user = SCAN_USER_TEMPLATE.format(
             name=name,
             raw_description="(none)",
@@ -339,7 +339,7 @@ def run_scan(project_root: str) -> None:
             raw = call_ollama(SCAN_SYSTEM, scan_user, timeout=120)
             desc = raw.strip().split("\n")[0]  # first line only
         except RuntimeError as e:
-            print(f"[hybrid:scan] Gemma call failed: {e}. Using README head.", file=sys.stderr)
+            print(f"[hybrid:scan] Model call failed: {e}. Using README head.", file=sys.stderr)
             desc = readme_head.split("\n")[0][:200]
     else:
         desc = "No description available."
@@ -523,12 +523,12 @@ def run_analyze(
     )
 
 
-    print(f"[hybrid:analyze:{batch_index}] Sending {len(batch_files)} files to Gemma ({OLLAMA_MODEL})...", file=sys.stderr)
+    print(f"[hybrid:analyze:{batch_index}] Sending {len(batch_files)} files to local model ({OLLAMA_MODEL})...", file=sys.stderr)
     t0 = time.time()
     try:
         raw = call_ollama(ANALYZE_SYSTEM, user_prompt, timeout=HYBRID_TIMEOUT)
     except RuntimeError as e:
-        print(f"[hybrid:analyze:{batch_index}] Gemma call failed: {e}", file=sys.stderr)
+        print(f"[hybrid:analyze:{batch_index}] Model call failed: {e}", file=sys.stderr)
         # Write an empty batch — pipeline continues, assemble-reviewer will note the gap
         empty_batch = {"nodes": [], "edges": []}
         batch_out = os.path.join(
@@ -538,11 +538,11 @@ def run_analyze(
         os.makedirs(os.path.dirname(batch_out), exist_ok=True)
         with open(batch_out, "w") as f:
             json.dump(empty_batch, f)
-        print(f"[hybrid:analyze:{batch_index}] Wrote empty batch (Gemma failure)", file=sys.stderr)
+        print(f"[hybrid:analyze:{batch_index}] Wrote empty batch (model failure)", file=sys.stderr)
         sys.exit(0)
 
     elapsed = time.time() - t0
-    print(f"[hybrid:analyze:{batch_index}] Gemma response in {elapsed:.1f}s", file=sys.stderr)
+    print(f"[hybrid:analyze:{batch_index}] Model response in {elapsed:.1f}s", file=sys.stderr)
 
     # Parse and validate
     try:

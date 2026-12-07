@@ -21,7 +21,7 @@ input JSON.
 
 Environment variables:
   OLLAMA_HOST   — Ollama base URL (default: http://localhost:11434)
-  OLLAMA_MODEL  — model name (default: gemma4:26b-a4b)
+  OLLAMA_MODEL  — model name (default: ornith1.5:35b-a3b; gemma4:26b-a4b also supported)
   HYBRID_TIMEOUT — request timeout in seconds (default: 600)
   HYBRID_PROMPT_FORMAT — auto (default) | gemma-raw | chat. auto uses gemma-raw
                    for gemma* models, chat (/api/chat, thinking off) otherwise
@@ -43,7 +43,7 @@ from typing import Any
 # Configuration
 # ─────────────────────────────────────────────────────────────────────────────
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma4:26b-a4b")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "ornith1.5:35b-a3b")
 HYBRID_TIMEOUT = int(os.environ.get("HYBRID_TIMEOUT", "600"))
 
 # Edge type → correct weight mapping per file-analyzer spec

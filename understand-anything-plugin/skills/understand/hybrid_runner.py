@@ -26,6 +26,7 @@ Environment variables:
   HYBRID_PROMPT_FORMAT — auto (default) | gemma-raw | chat. auto uses gemma-raw
                    for gemma* models, chat (/api/chat, thinking off) otherwise
   HYBRID_NUM_CTX — optional context window to request (num_ctx)
+  HYBRID_NUM_PREDICT — max output tokens per batch (default 8192; raise if JSON is cut off)
 """
 
 import argparse
@@ -102,7 +103,7 @@ def call_ollama(system: str, user: str, timeout: int = HYBRID_TIMEOUT) -> str:
     Call Ollama with a system + user turn, in the format resolve_prompt_format picks.
     Raises RuntimeError on timeout or server error; callers fall back.
     """
-    options: dict[str, Any] = {"temperature": 0.1, "num_predict": 8192}
+    options: dict[str, Any] = {"temperature": 0.1, "num_predict": int(os.environ.get("HYBRID_NUM_PREDICT", "8192"))}
     if os.environ.get("HYBRID_NUM_CTX"):
         options["num_ctx"] = int(os.environ["HYBRID_NUM_CTX"])
 
